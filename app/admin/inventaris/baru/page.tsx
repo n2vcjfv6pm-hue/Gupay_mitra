@@ -34,6 +34,7 @@ export default function TambahKostumPage() {
   const [warna, setWarna] = useState('');
   const [kondisi, setKondisi] = useState('baik');
   const [harga, setHarga] = useState('');
+  const [jumlahStok, setJumlahStok] = useState('1');
   const [catatan, setCatatan] = useState('');
 
   const [buatKategori, setBuatKategori] = useState(false);
@@ -143,9 +144,25 @@ export default function TambahKostumPage() {
         throw new Error('Harga sewa harus diisi dengan benar.');
       }
 
-      // Menyimpan satu unit kostum
-      const { error } = await supabase.from('kostum').insert({
-        kode,
+      // Membuat beberapa unit kostum sesuai jumlah stok
+      const jumlah = Number(jumlahStok);
+      if (!Number.isInteger(jumlah) || jumlah < 1 || jumlah > 500) {
+        throw new Error('Jumlah stok harus berupa angka 1 sampai 500.');
+      }
+
+      const { data: semuaKode, error: kodeError } = await supabase
+        .from('kostum')
+        .select('kode');
+
+      if (kodeError) throw kodeError;
+
+      const angkaTerbesar = (semuaKode || []).reduce((max, item) => {
+        const angka = Number(item.kode?.match(/^KST-(\d+)$/)?.[1] || 0);
+        return Math.max(max, angka);
+      }, 0);
+
+      const unitKostum = Array.from({ length: jumlah }, (_, i) => ({
+        kode: `KST-${String(angkaTerbesar + i + 1).padStart(3, '0')}`,
         jenis_kostum_id: finalJenisId,
         nama_label: namaLabel.trim() || null,
         ukuran: ukuran || null,
@@ -154,18 +171,20 @@ export default function TambahKostumPage() {
         harga_sewa: Number(harga),
         catatan: catatan.trim() || null,
         aktif: true,
-      });
+      }));
 
+      const { error } = await supabase.from('kostum').insert(unitKostum);
       if (error) throw error;
 
       setBerhasil(true);
-      setPesan(`Kostum ${kode} berhasil disimpan.`);
+      setPesan(`Berhasil menambahkan ${jumlah} unit kostum, kode ${unitKostum[0].kode} sampai ${unitKostum[jumlah - 1].kode}.`);
 
       setNamaLabel('');
       setUkuran('');
       setWarna('');
       setKondisi('baik');
       setHarga('');
+      setJumlahStok('1');
       setCatatan('');
       setJenisId('');
       setJenisBaru('');
@@ -216,7 +235,7 @@ export default function TambahKostumPage() {
             Tambah Kostum
           </h1>
           <p className="mt-2 text-sm text-gray-500">
-            Tambahkan satu unit kostum ke dalam data inventaris.
+            Tambahkan beberapa unit kostum sekaligus ke dalam data inventaris.
           </p>
         </div>
 
@@ -323,6 +342,27 @@ export default function TambahKostumPage() {
           </section>
 
           <div className="border-t border-gray-100" />
+
+          <section className="space-y-4">
+            <h2 className="font-bold text-gray-900">Jumlah Stok</h2>
+            <div>
+              <label className="mb-2 block text-sm font-medium">Jumlah unit kostum</label>
+              <input
+                type="number"
+                min="1"
+                max="500"
+                step="1"
+                required
+                className={fieldClass}
+                value={jumlahStok}
+                onChange={(e) => setJumlahStok(e.target.value)}
+                placeholder="Contoh: 25"
+              />
+              <p className="mt-2 text-xs text-gray-500">
+                Sistem membuat kode inventaris berbeda untuk setiap unit.
+              </p>
+            </div>
+          </section>
 
           <section className="space-y-4">
             <h2 className="font-bold text-gray-900">Identitas Kostum</h2>
