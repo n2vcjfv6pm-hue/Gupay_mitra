@@ -123,6 +123,33 @@ export default function InventarisPage() {
     (item.status_ketersediaan || '').toLowerCase().includes('sewa')
   ).length;
   const nonaktif = kostum.filter((item) => !item.aktif).length;
+  const ringkasanJenis = Array.from(
+    kostum.reduce((map, item) => {
+      const nama = item.nama_kostum || item.nama_label || 'Kostum tanpa nama';
+      const kunci = [nama, item.kategori || '', item.ukuran || '', item.warna || ''].join('|');
+      const status = (item.status_ketersediaan || '').toLowerCase();
+
+      const data = map.get(kunci) || {
+        nama,
+        kategori: item.kategori || 'Tanpa kategori',
+        ukuran: item.ukuran || '-',
+        warna: item.warna || '-',
+        total: 0,
+        tersedia: 0,
+        disewa: 0,
+        pengecekan: 0,
+      };
+
+      data.total += 1;
+      if (item.aktif && status.includes('tersedia')) data.tersedia += 1;
+      else if (status.includes('sewa')) data.disewa += 1;
+      else if (status.includes('pengecekan')) data.pengecekan += 1;
+
+      map.set(kunci, data);
+      return map;
+    }, new Map())
+  ).map(([_, data]) => data).sort((a, b) => a.nama.localeCompare(b.nama));
+
 
   const rupiah = (nilai: number | null) =>
     new Intl.NumberFormat('id-ID', {
@@ -171,6 +198,46 @@ export default function InventarisPage() {
             </div>
           ))}
         </div>
+
+
+        <section className="mb-6 space-y-4">
+          <div>
+            <h2 className="text-lg font-bold">Jumlah Barang per Jenis Kostum</h2>
+            <p className="text-sm text-slate-500">Jumlah dihitung otomatis dari unit kostum yang terdaftar.</p>
+          </div>
+
+          {ringkasanJenis.length === 0 ? (
+            <div className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-500">
+              Belum ada data kostum.
+            </div>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {ringkasanJenis.map((item) => (
+                <div key={[item.nama, item.kategori, item.ukuran, item.warna].join('|')}
+                  className="rounded-2xl border border-slate-200 bg-white p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="font-semibold">{item.nama}</p>
+                      <p className="mt-1 text-xs text-slate-500">{item.kategori}</p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Ukuran: {item.ukuran} · Warna: {item.warna}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-slate-900 px-3 py-2 text-center text-white">
+                      <p className="text-xl font-bold">{item.total}</p>
+                      <p className="text-[10px]">Barang</p>
+                    </div>
+                  </div>
+                  <div className="mt-4 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3 text-center text-xs">
+                    <div><p className="font-bold text-green-700">{item.tersedia}</p><p className="text-slate-500">Tersedia</p></div>
+                    <div><p className="font-bold text-amber-700">{item.disewa}</p><p className="text-slate-500">Disewa</p></div>
+                    <div><p className="font-bold text-red-700">{item.pengecekan}</p><p className="text-slate-500">Pengecekan</p></div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
 
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
           <div className="flex flex-col gap-3 border-b border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between">
