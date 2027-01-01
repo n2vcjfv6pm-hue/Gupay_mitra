@@ -37,6 +37,12 @@ export default function EditKostumPage() {
   const id = params.id as string;
 
   const [kostum, setKostum] = useState<Kostum | null>(null);
+  const [jumlahBarang, setJumlahBarang] = useState({
+    total: 0,
+    tersedia: 0,
+    disewa: 0,
+  });
+
   const [kategori, setKategori] = useState<Kategori[]>([]);
   const [jenis, setJenis] = useState<Jenis[]>([]);
 
@@ -79,6 +85,49 @@ export default function EditKostumPage() {
       }
 
       const data = kostumRes.data as Kostum;
+      const { data: unitJenis, error: unitError } = await supabase
+        .from('kostum')
+        .select('id,aktif,kondisi')
+        .eq('jenis_kostum_id', data.jenis_kostum_id);
+
+      if (unitError) {
+        setPesan('Gagal menghitung jumlah barang: ' + unitError.message);
+        setLoading(false);
+        return;
+      }
+
+      const unit = unitJenis || [];
+      const ids = unit.map((item) => item.id);
+
+      let idsDisewa = new Set<string>();
+
+      if (ids.length > 0) {
+        const { data: detailDisewa, error: sewaError } = await supabase
+          .from('detail_penyewaan')
+          .select('kostum_id, transaksi_penyewaan!inner(status)')
+          .in('kostum_id', ids)
+          .eq('transaksi_penyewaan.status', 'disewa');
+
+        if (sewaError) {
+          setPesan('Gagal menghitung barang yang disewa: ' + sewaError.message);
+          setLoading(false);
+          return;
+        }
+
+        idsDisewa = new Set((detailDisewa || []).map((item) => item.kostum_id));
+      }
+
+      setJumlahBarang({
+        total: unit.length,
+        tersedia: unit.filter(
+          (item) =>
+            item.aktif &&
+            String(item.kondisi || '').toLowerCase() === 'baik' &&
+            !idsDisewa.has(item.id)
+        ).length,
+        disewa: idsDisewa.size,
+      });
+
       const daftarJenis = jenisRes.data || [];
       const jenisTerpilih = daftarJenis.find(
         (item) => item.id === data.jenis_kostum_id
@@ -213,6 +262,27 @@ export default function EditKostumPage() {
             {kostum.kode}
           </p>
         </div>
+
+        <section className="space-y-3">
+          <h2 className="font-bold text-slate-900">Jumlah Barang untuk Jenis Ini</h2>
+          <div className="grid grid-cols-3 gap-3">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <p className="text-xs text-slate-500">Total Barang</p>
+              <p className="mt-2 text-2xl font-bold text-slate-900">{jumlahBarang.total}</p>
+            </div>
+            <div className="rounded-xl border border-green-200 bg-green-50 p-4">
+              <p className="text-xs text-green-700">Tersedia</p>
+              <p className="mt-2 text-2xl font-bold text-green-800">{jumlahBarang.tersedia}</p>
+            </div>
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+              <p className="text-xs text-amber-700">Sedang Disewa</p>
+              <p className="mt-2 text-2xl font-bold text-amber-800">{jumlahBarang.disewa}</p>
+            </div>
+          </div>
+          <p className="text-xs text-slate-500">
+            Jumlah dihitung otomatis dari seluruh unit dengan jenis kostum yang sama.
+          </p>
+        </section>
 
         <section className="space-y-4">
           <h2 className="font-bold text-slate-900">Kategori dan Jenis</h2>
